@@ -12,7 +12,7 @@ import { startWeb } from './web.ts'
 
 async function run() {
   const customDir = process.env.DSH_PALACE_DATA_DIR
-  const dir = customDir ?? join(homedir(), 'Documents', 'dsh-palace-data')
+  const dir = customDir ?? join(homedir(), '.local', 'share', 'dsh-palace')
   if (!isAbsolute(dir)) throw new Error('DSH_PALACE_DATA_DIR 必须是数据目录的绝对路径')
   const installing = process.argv.includes('--install'), entry = fileURLToPath(import.meta.url)
   if (installing && entry.split(sep).includes('_npx')) {

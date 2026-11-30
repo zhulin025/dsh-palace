@@ -55,7 +55,7 @@
 | 和 AI 聊 | 在宫殿里直接聊 | 历史只在本地查阅，不传给模型 | 开发中 |
 | 安装 | 在插件界面输入名字 | 让 Codex 帮你装 | 开发中 |
 
-在 Harness 里体验最完整：宫殿和对话在同一个窗口，AI 一直带着记忆。两边用的是同一座宫殿、同一份数据，换着用也不会乱。下文没有特别说明的，都是 Harness 里的样子。
+在 Harness 里体验最完整：宫殿和对话在同一个窗口，AI 一直带着记忆。本分支的 Codex 隐私版使用独立的本地数据目录，不会把历史摘录交给 Harness 的 AI。下文没有特别说明的，都是 Harness 里的样子。
 
 ## 背景
 
@@ -101,7 +101,7 @@ node lib/mcp.js --install
 
 请保留仓库目录，每次更新后重新构建并重启 MCP；移动仓库后需重新运行安装命令。如果原来运行的是开放读写工具的旧版，必须结束旧进程并重新启动，才能使用隐私版。
 
-自定义宫殿目录用 `DSH_PALACE_DATA_DIR` 指定已有的本机数据目录；默认是 `~/Documents/dsh-palace-data/`。不要把历史目录配置到网盘同步目录。无需 DeepSeek API Key，无需下载模型。
+自定义宫殿目录用 `DSH_PALACE_DATA_DIR` 指定已有的本机数据目录；Codex 隐私版默认是 `~/.local/share/dsh-palace/`，避开文稿目录；不要配置到网盘同步目录。无需 DeepSeek API Key，无需下载模型。
 
 ## 使用
 
@@ -153,7 +153,7 @@ node lib/mcp.js --install
 
 ## 数据存在哪
 
-所有数据都在你自己的电脑上，默认放在 `~/Documents/dsh-palace-data/`（「文稿」文件夹里的 `dsh-palace-data`）。都是普通文件，复制这个文件夹就是备份：
+数据都保存在本机。Codex 隐私版默认放在 `~/.local/share/dsh-palace/`；Harness 默认放在 `~/Documents/dsh-palace-data/`（「文稿」文件夹里的 `dsh-palace-data`）。都是普通文件，复制这个文件夹就是备份：
 
 - `palace.json`：宫殿里每一格的位置
 - `items/`：每一格的目录、进度、卡片和灵感

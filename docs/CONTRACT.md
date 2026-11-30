@@ -272,7 +272,7 @@ MCP 同时启动只监听 `127.0.0.1` 的 HTTP 服务，默认端口 4196，占�
 
 本地页面默认展示会话记忆，通过 `setChatSlot` 提供不转发数据的隐私说明。不存在 `codex://` 携带内容的跳转入口。外部打开接口在本地 HTTP 层被禁用，HTTP 添加视频仅保存文本链接，不请求第三方目录。启动时移除已有格子的 `href`，正文中的 URL 不删除、不作为可点击链接渲染。新建欢迎格子是本地说明。
 
-`dsh-palace-mcp --install`（源码构建后可用 `node lib/mcp.js --install`）替换 Codex `config.toml` 中的 `dsh-palace` 条目及其环境变量，原文件备份为 `config.toml.bak`。默认数据目录为 `~/Documents/dsh-palace-data/`，自定义目录用 `DSH_PALACE_DATA_DIR` 传绝对路径且须有可读取的 `palace.json`。安装后需重启 MCP；旧进程不会热更新隐私规则。
+`dsh-palace-mcp --install`（源码构建后可用 `node lib/mcp.js --install`）替换 Codex `config.toml` 中的 `dsh-palace` 条目及其环境变量，原文件备份为 `config.toml.bak`。Codex 隐私版默认数据目录为 `~/.local/share/dsh-palace/`（独立于 Harness 的文稿目录），自定义目录用 `DSH_PALACE_DATA_DIR` 传绝对路径且须有可读取的 `palace.json`。安装后需重启 MCP；旧进程不会热更新隐私规则。
 
 ### 6.2 Codex 本地会话记忆
 
