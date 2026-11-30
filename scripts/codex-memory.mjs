@@ -19,5 +19,5 @@ if (command === 'export') {
   await projects.applyCodex(JSON.parse(readFileSync(process.argv[3], 'utf8')))
   if (projects.view().error) throw new Error(projects.view().error)
   const v = projects.view()
-  console.log(JSON.stringify({ projects: v.projects.length, profiles: v.projects.filter(p => p.profile).length, collisions: v.collisions.length }))
+  console.log(JSON.stringify({ projects: v.projects.length, profiles: v.projects.filter(p => p.profile).length, collisions: v.collisions.length, fusionGroups: v.fusionGroups?.length ?? 0 }))
 } else throw new Error('用法：node scripts/codex-memory.mjs export | apply <本地分析.json>')

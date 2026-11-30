@@ -354,3 +354,12 @@
 .mp-arc.is-suggestion .mp-arc-current { stroke: #f4b967; }
 .mp-arc.is-suggestion.is-strong .mp-arc-core { stroke-width: 2.6; }
 .mp-arc .mp-arc-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+.mp-fusions { z-index: 5; position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.mp-fusion-spoke { fill: none; stroke: #795caa; stroke-dasharray: 7 5; filter: drop-shadow(0 0 3px #f1e8ff); }
+.mp-fusion-hub { pointer-events: auto; cursor: pointer; outline: none; }
+.mp-fusion-hub circle { fill: #f4edff; stroke: #795caa; stroke-width: 2; }
+.mp-fusion-hub text { fill: #49346b; font: 600 13px system-ui; paint-order: stroke; stroke: #faf7ff; stroke-width: 3px; }
+.mp-fusion.is-focused .mp-fusion-spoke { stroke-width: 3.5; }
+.mp-fusion-hub:focus circle, .mp-fusion.is-focused circle { stroke-width: 4; }
+.mp-fusion.is-accepted .mp-fusion-spoke { stroke: #edf7ff; stroke-dasharray: none; filter: drop-shadow(0 0 2px #536c83); }
+.mp-fusion.is-accepted circle { fill: #f1f7fb; stroke: #718c9f; }

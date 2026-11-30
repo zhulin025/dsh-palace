@@ -134,3 +134,42 @@ test('Codex 批次验证指纹和原话，候选显示但不自动认可，重�
   await projects.applyCodex({...input,profiles:[{...profile(a),fingerprint:'outdated'}]})
   assert.ok(projects.view().error)
 })
+
+test('多项目融合逐成员核验证据、指纹和分工；顺序无关去重，不伪造两两电弧', async t => {
+  const {file,projects,store,session}=setup(t)
+  session('third','/example/third','我希望把笔记做成可以浏览的地图。')
+  await projects.importCollector(file)
+  const members=projects.view().projects
+  const group={title:'三种记录融为地图',members:members.map(p=>({project:p.key,fingerprint:p.fingerprint,role:'提供一种记录入口'})),reason:'共同形成回顾流程',idea:'把多种记录放进地图',firstStep:'先选三条记录',risk:'展示方式待验证',strength:'medium',evidence:members.map(p=>({project:p.key,id:p.evidence[0].id,quote:p.evidence[0].text.slice(0,10)}))}
+  const apply=g=>projects.applyCodex({schema:1,profiles:[],collisions:[],fusionGroups:[g]})
+  await apply({...group,evidence:group.evidence.slice(1)})
+  assert.ok(projects.view().error); assert.equal(projects.view().fusionGroups?.length??0,0)
+  await apply({...group,members:[group.members[0],group.members[0],group.members[2]]})
+  assert.ok(projects.view().error)
+  await apply({...group,members:group.members.map((m,i)=>({...m,fingerprint:i?'stale':m.fingerprint}))})
+  assert.ok(projects.view().error)
+  await apply(group); assert.equal(projects.view().error,'')
+  await apply({...group,members:[...group.members].reverse()})
+  assert.equal(projects.view().fusionGroups.length,1)
+  const id=projects.view().fusionGroups[0].id
+  await projects.decideFusion(id,true)
+  assert.equal(projects.view().fusionGroups[0].status,'accepted')
+  assert.equal(new Memory(store).arcs().length,0)
+  await apply(group); assert.equal(projects.view().fusionGroups[0].status,'accepted')
+})
+
+test('四项目融合被隐藏后重放仍隐藏，任一成员改变后不能确认', async t => {
+  const {file,projects,session}=setup(t)
+  session('three','/example/three','我需要离线文字搜索。'); const fourth=session('four','/example/four','我需要本地截图。')
+  await projects.importCollector(file)
+  const p=projects.view().projects
+  const group={title:'四方融合',members:p.map(x=>({project:x.key,fingerprint:x.fingerprint,role:'提供输入'})),reason:'资料互补',idea:'共同检索',firstStep:'一次演示',risk:'效果待验证',strength:'strong',evidence:p.map(x=>({project:x.key,id:x.evidence[0].id,quote:x.evidence[0].text.slice(0,8)}))}
+  await projects.applyCodex({schema:1,profiles:[],collisions:[],fusionGroups:[group]})
+  const id=projects.view().fusionGroups[0].id
+  appendFileSync(fourth,JSON.stringify({type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'需求已改为图像标注。'}]}})+'\n'); await projects.sync()
+  await projects.decideFusion(id,true); assert.ok(projects.view().error)
+  await projects.decideFusion(id,false); assert.equal(projects.view().fusionGroups[0].status,'dismissed')
+  group.members=group.members.map(m=>({...m,fingerprint:projects.view().projects.find(p=>p.key===m.project).fingerprint}))
+  await projects.applyCodex({schema:1,profiles:[],collisions:[],fusionGroups:[group]})
+  assert.equal(projects.view().error,''); assert.equal(projects.view().fusionGroups[0].status,'dismissed')
+})

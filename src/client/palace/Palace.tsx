@@ -20,6 +20,7 @@ import { iconOf } from './icons.ts'
 import { ReadBook } from './ReadBook.tsx'
 import { PalaceChat } from '../chat/PalaceChat.tsx'
 import { palaceOp, useArcs, usePalace, type Arc } from './data.ts'
+import { FusionRays, type FusionRay } from './FusionRays.tsx'
 import { Arcs } from './Arcs.tsx'
 import { delta, matrixOf, project, spreadDrop, spreadLayout, unproject, type Matrix, type SpreadLayout } from './projection.ts'
 import { lightScheme } from './light.ts'
@@ -116,6 +117,7 @@ type Gesture =
 export interface PalaceProps {
   defaultIso?: boolean
   suggestedArcs?: Arc[]
+  fusionRays?: FusionRay[]
   onArcSelect?: (id: string) => void
   focusedArc?: string
   onHelp?: () => void
@@ -125,7 +127,7 @@ export interface PalaceProps {
   sampleTitlePages?: boolean
 }
 
-export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId, defaultIso, suggestedArcs = [], onArcSelect, focusedArc }: PalaceProps = {}) {
+export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId, defaultIso, suggestedArcs = [], fusionRays = [], onArcSelect, focusedArc }: PalaceProps = {}) {
   const { palace, summaries, error } = usePalace()
   const rootRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>({ w: 0, h: 0 })
@@ -690,7 +692,8 @@ export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId,
         return <div key={e.cell.id} className="mp-iso-folder" style={{ ...rect(p.col * B, p.row * B, (1 + (e.w - 1) * t) * B, (1 + (e.h - 1) * t) * B), opacity: t * outside }} />
       })}
       {spreading && cam !== undefined && proj.amount > 0.001 && selected === undefined && (
-        <Arcs arcs={[...arcs, ...suggestedArcs]} onSelect={onArcSelect} focused={focusedArc} cells={cells} hover={hover} amount={proj.amount} m={m} cam={cam} size={size} B={B} worldCell={worldCell} />
+        <><Arcs arcs={[...arcs, ...suggestedArcs]} onSelect={onArcSelect} focused={focusedArc} cells={cells} hover={hover} amount={proj.amount} m={m} cam={cam} size={size} B={B} worldCell={worldCell} />
+        <FusionRays groups={fusionRays} cells={cells} focused={focusedArc} onSelect={onArcSelect} amount={proj.amount} m={m} cam={cam} size={size} B={B} worldCell={worldCell} /></>
       )}
 
       {spreading

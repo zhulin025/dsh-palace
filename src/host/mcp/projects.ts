@@ -7,7 +7,7 @@ import { firstEmptySlot } from '../../core/ops.ts'
 import { Memory } from '../../core/memory.ts'
 import { emptyItem, type Cell } from '../../shared/palace.ts'
 import type { PalaceStore } from '../../core/store.ts'
-import type { Collision, ProjectEvidence, ProjectProfile, ProjectRecord, ProjectState, ProjectView } from '../../shared/projects.ts'
+import type { FusionGroup, Collision, ProjectEvidence, ProjectProfile, ProjectRecord, ProjectState, ProjectView } from '../../shared/projects.ts'
 import type { LocalHistory } from './history.ts'
 import { parseCollector } from './collector.ts'
 import { localGenerate, localModels } from './local-model.ts'
@@ -228,7 +228,7 @@ export class ProjectMemory {
   /** Codex 显式读取有界材料；本程序不连接远程模型。 */
   analysisInput() {
     const state = this.view()
-    return { schema: 1, projects: state.projects.map(p => ({ key: p.key, title: p.title, fingerprint: p.fingerprint, category: p.category,
+    return { schema: 1, fusionGroups: state.fusionGroups ?? [], projects: state.projects.map(p => ({ key: p.key, title: p.title, fingerprint: p.fingerprint, category: p.category,
       profile: p.profile, evidence: p.evidence })), collisions: state.collisions.map(c => ({ id: c.id, from: c.from, to: c.to, fingerprints: c.fingerprints, status: c.status })) }
   }
   /** 整批先验证指纹和原话，再写入；模型不能把候选标记为用户认可。 */
@@ -253,6 +253,25 @@ export class ProjectMemory {
         return { id: hash([a.key, b.key].sort().join(':')), from: a.key, to: b.key, title: text(entry.title, 100), idea: text(entry.idea), firstStep: text(entry.firstStep), risk: text(entry.risk),
           strength: entry.strength, reason: text(entry.reason), analyst: 'Codex', evidence, fingerprints: [a.fingerprint, b.fingerprint], status: 'candidate', at: stamp() }
       })
+      if (input.fusionGroups !== undefined && !Array.isArray(input.fusionGroups)) throw new Error('融合组格式错误')
+      const fusionGroups: FusionGroup[] = (input.fusionGroups ?? []).map((entry: any) => {
+        if (!Array.isArray(entry.members) || entry.members.length < 3 || entry.members.length > 8 || new Set(entry.members.map((m: any) => m.project)).size !== entry.members.length) throw new Error('融合组需要 3 至 8 个不同项目')
+        const members = entry.members.map((m: any) => {
+          const p = this.state.projects.find(p => p.key === m.project)
+          if (!p || p.fingerprint !== m.fingerprint || !text(m.role, 300)) throw new Error('成员资料已变化或缺少分工')
+          return { project: p.key, fingerprint: p.fingerprint, role: text(m.role, 300) }
+        })
+        if (!['strong', 'medium'].includes(entry.strength) || !['title', 'reason', 'idea', 'firstStep', 'risk'].every(k => text(entry[k]))) throw new Error('融合方案不完整')
+        const evidence = (Array.isArray(entry.evidence) ? entry.evidence : []).map((e: any) => {
+          const p = this.state.projects.find(p => p.key === e.project && members.some((m: any) => m.project === p.key))
+          const source = p?.evidence.find(s => s.id === e.id), quote = text(e.quote, 400)
+          if (!source || !quote || !source.text.includes(quote)) throw new Error('融合组证据无效')
+          return { project: p!.key, id: source.id, quote }
+        })
+        if (!members.every((m: any) => evidence.some((e: any) => e.project === m.project))) throw new Error('每个成员都需要原话依据')
+        return { id: 'fusion_' + hash(members.map((m: any) => m.project).sort().join(':')), title: text(entry.title, 100), members,
+          reason: text(entry.reason), idea: text(entry.idea), firstStep: text(entry.firstStep), risk: text(entry.risk), strength: entry.strength, evidence, status: 'candidate', at: stamp() }
+      })
       for (const { project, profile } of profiles) { project.profile = profile; if (!project.sources.includes('灵感收集器')) project.category = profile.category }
       for (const c of collisions) {
         const old = this.state.collisions.find(x => x.id === c.id)
@@ -260,8 +279,23 @@ export class ProjectMemory {
         if (old && old.status !== 'candidate') continue
         this.state.collisions = [...this.state.collisions.filter(x => x.id !== c.id), c]
       }
+      this.state.fusionGroups ??= []
+      for (const group of fusionGroups) {
+        const old = this.state.fusionGroups.find(g => g.id === group.id)
+        if (old && old.status !== 'candidate') continue
+        this.state.fusionGroups = [...this.state.fusionGroups.filter(g => g.id !== group.id), group]
+      }
       this.state.groups = [...new Set(this.state.projects.map(p => p.category))]
       this.state.model = 'Codex'; await this.writeCells(); this.persist()
+    })
+  }
+  decideFusion(id: string, accept: boolean) {
+    return this.run('保存多项目融合选择', async () => {
+      const group = this.state.fusionGroups?.find(g => g.id === id)
+      if (!group || group.status !== 'candidate') throw new Error('融合组不存在或已处理')
+      if (accept && !group.members.every(m => this.state.projects.some(p => p.key === m.project && p.fingerprint === m.fingerprint))) throw new Error('成员资料已变化，请重新分析')
+      // 认可的是整体组合，不推断任意两个成员之间也有独立联系。
+      group.status = accept ? 'accepted' : 'dismissed'; this.persist()
     })
   }
   analyze(model: string) {

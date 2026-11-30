@@ -54,6 +54,8 @@ export async function startWeb(store: PalaceStore, port = 4196, history?: LocalH
             else if (input.action === 'analyze' && typeof input.model === 'string') void projects.analyze(input.model)
             else if (input.action === 'collide' && typeof input.model === 'string') void projects.collide(input.model)
             else if (input.action === 'merge' && typeof input.from === 'string' && typeof input.to === 'string') await projects.merge(input.from, input.to)
+            else if (input.action === 'accept-group' && typeof input.id === 'string') await projects.decideFusion(input.id, true)
+            else if (input.action === 'dismiss-group' && typeof input.id === 'string') await projects.decideFusion(input.id, false)
             else if (input.action === 'accept' && typeof input.id === 'string') await projects.decide(input.id, true)
             else if (input.action === 'dismiss' && typeof input.id === 'string') await projects.decide(input.id, false)
             else { json({ ok: false, error: '未知操作' }, 400); return }
