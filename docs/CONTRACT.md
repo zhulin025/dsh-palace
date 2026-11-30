@@ -247,7 +247,7 @@ function mountEpub(el: HTMLElement, opts: {
 
 ## 6. AI 工具
 
-工具定义和处理函数共用 `src/core/tools.ts`。需要格子 id 的处理函数由调用方显式传入，Harness 在注册时补上当前打开的格子。MCP 注册的 `palace_context` 与 Harness 注入都直接使用 `Memory.context`，共用同一份背景正文。下面列出的 12 个工具由 Harness 和 MCP 共用。
+工具定义和处理函数共用 `src/core/tools.ts`。需要格子 id 的处理函数由调用方显式传入，Harness 在注册时补上当前打开的格子。MCP 注册的 `palace_context` 与 Harness 注入都直接使用 `Memory.context`，共用同一份背景正文。下面列出 Harness 的 12 个工具；本分支 MCP 默认隐私模式不注册数据工具。
 
 | 工具 | 作用 |
 |---|---|
@@ -266,17 +266,36 @@ function mountEpub(el: HTMLElement, opts: {
 
 ### 6.1 本地 MCP 和浏览器宫殿
 
-`node lib/mcp.js` 通过 stdio 暴露上表全部 12 个工具，另加 `palace_context` 和 `palace_open`，共 14 个。`palace_context` 接收可选的 `item_id`，直接返回 `Memory.context` 正文。记卡片和存灵感必须显式传非空 `item_id`，不会从浏览器或其他对话推断。添加视频只保存链接，需给出 `title`；分集可随后用 `palace_set_outline` 写入。
+`node lib/mcp.js` 默认是本地隐私模式，只通过 stdio 暴露 `palace_open`，返回本机页面地址。不提供历史、宫殿概览、记忆、卡片或原文内容。完整共享工具的注册实现保留用于兼容测试，运行入口不启用它；不存在前端开关或环境变量用于放开内容读取。
 
-MCP 初始化的 `instructions` 提示 Codex 在开始宫殿话题或切换格子时先读 `palace_context`，更新记忆前读旧页，只记用户事实，联系须经用户认可。它不是 Harness 的逐轮背景注入。浏览器跳转使用 `codex://new?prompt=…`，预填格子信息及读取背景的提示，由用户发送；另提供可复制的文本作为跳转失败时的备用入口。
+MCP 同时启动只监听 `127.0.0.1` 的 HTTP 服务，默认端口 4196，占用时使用空闲端口。请求的 Host 必须对应当前服务；跨站 Origin、`Sec-Fetch-Site: cross-site/same-site` 被拒绝，POST 必须带同源 Origin。页面 CSP 限制网络到同源，禁止表单提交、远程脚本和资源；设置 `Referrer-Policy: no-referrer` 与内容 `no-store`。
 
-Core 字段上的 `required: true` 递归转换成 MCP 对象的 `required` 数组，包括目录和批量日期参数。只读工具标记 `readOnlyHint`；删除、覆盖目录、覆盖日期、覆盖记忆和剪断电弧标记 `destructiveHint`。这些标记供客户端参考，不替代工具说明中的用户确认要求。
+本地页面默认展示会话记忆，通过 `setChatSlot` 提供不转发数据的隐私说明。不存在 `codex://` 携带内容的跳转入口。外部打开接口在本地 HTTP 层被禁用，HTTP 添加视频仅保存文本链接，不请求第三方目录。启动时移除已有格子的 `href`，正文中的 URL 不删除、不作为可点击链接渲染。新建欢迎格子是本地说明。
 
-默认读取和 Harness 相同的 `~/Documents/dsh-palace-data/`，自定义目录用 `DSH_PALACE_DATA_DIR` 传绝对路径。打不开已有的 `palace.json` 会报错退出。写入通过 Core 的写前核对，发现冲突时提示「数据刚被别处改过，请重试」。
+`dsh-palace-mcp --install`（源码构建后可用 `node lib/mcp.js --install`）替换 Codex `config.toml` 中的 `dsh-palace` 条目及其环境变量，原文件备份为 `config.toml.bak`。默认数据目录为 `~/Documents/dsh-palace-data/`，自定义目录用 `DSH_PALACE_DATA_DIR` 传绝对路径且须有可读取的 `palace.json`。安装后需重启 MCP；旧进程不会热更新隐私规则。
 
-MCP 同时启动只监听 `127.0.0.1` 的 HTTP 服务，默认使用 4196，端口占用时改用空闲端口。`palace_open` 返回当前网页地址；网页复用 §5 的路径、同一数据目录和 `rev` 轮询。请求的 `Host` 必须是服务自身的本机地址，非 GET 请求还须带同源的 `Origin`。
+### 6.2 Codex 本地会话记忆
 
-`dsh-palace-mcp --install`（源码构建后也可用 `node lib/mcp.js --install`）会整段替换 Codex `config.toml` 中的 `dsh-palace` 条目及其环境变量，已有文件备份为 `config.toml.bak`。从 npm 全局安装时，配置指向全局目录中的实际入口。首次使用可建立默认宫殿，自定义目录须已有可读取的 `palace.json`。
+实现位于 `src/host/mcp/history.ts`，不把会话概念引入 Core。只读取 `CODEX_HOME/sessions/**/*.jsonl` 和 `CODEX_HOME/archived_sessions/**/*.jsonl`，不扫描其他目录、不跟随符号链接、不改动源文件、不读取鉴权配置。
+
+数据目录下独立保存 `codex-history/`：目录权限 0700、新文件 0600。
+
+- `<sha256(源文件名)>.json`，schema=1：会话 id、相对来源路径、项目目录名、第一条用户消息的标题、完整换行处的字节 offset、原始行数、文件大小/mtime/inode 和原文 entries。
+- entry 包含 `id`（角色、时间和原文的 SHA-256）、`role`、`text`、`at`、`line`。只接收 `response_item/message` 的用户文本和 assistant 最终答复（兼容无 phase 的旧文本消息），跳过系统/开发者消息、环境提示、工具、推理、附件及非最终过程消息。不是语义提炼，不自动将 assistant 结论视为事实。
+- `settings.json`，schema=1：`paused`、`excluded`（停止导入的源文件名 hash）。未知 schema 拒绝写入。
+- 每 30 秒增量扫描，首次全读。未换行尾记录不消费；截断、替换、等长改写重建对应摘录；归档移动按文件名复用 key。原文相同且角色/时间相同的重复记录去重。同名不同文件是同一导入单元，适用于 Codex 的唯一 rollout 文件名。
+- 原文件丢失时保留摘录；页面明确移除会删除该 JSON 副本并写入排除设置。恢复是显式操作。索引原子写入，扫描使用本机进程锁，崩溃后死进程锁可恢复。暂停/停止中的文件下次从上次提交位置继续。
+
+仅本机同源 HTTP 提供以下接口，不注册 MCP resources 或数据工具：
+
+| 路径（`/api/dsh-palace/` 下） | 方法 | 行为 |
+|---|---|---|
+| `history-status` | GET | 数量、同步中/暂停状态、上次扫描、错误及跳过计数，不含正文 |
+| `history-list` | GET | `q` 本地全文查询、`project` 项目名、`page` 从 0 开始；每页 30 份，返回摘要及项目选项 |
+| `history-detail` | GET | `key` 为 64 位十六进制；返回本地摘录及来源，非法或不存在为 404 |
+| `history-control` | POST | `{ action: sync/pause/resume/forget/restore, key? }`；forget 仅删除本地导入副本并排除，restore 恢复全部排除 |
+
+日志只报告通用故障，不打印历史原文。运行时没有远程模型、嵌入服务、分析统计或云端同步。此边界不约束 Codex 自身、操作系统备份、浏览器扩展及其他有本机文件权限的程序。
 
 ## 7. 宫殿里的 AI 对话
 

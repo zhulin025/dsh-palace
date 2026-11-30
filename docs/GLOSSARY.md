@@ -7,6 +7,8 @@
 | 中文 | English | 代码里 | 含义 |
 |---|---|---|---|
 | 宫殿 | Palace | `Palace`、`.mp-*` | 整张画布，所有格子所在的首页 |
+| 会话记忆 | Local session memory | `src/host/mcp/history.ts` | 从 Codex 本机日志增量收集的用户消息和最终答复原文摘录，仅本地页面读取，不注入模型 |
+| 本地隐私模式 | Local-only mode | `src/host/mcp/server.ts` | MCP 只返回页面地址，正文与搜索留在本机；不联网提炼、不打开外部链接 |
 | 浏览器宫殿 | Browser palace | `palace_open`、`src/client/localhost.tsx` | Codex 通过本机地址打开的宫殿画布，与 Harness 共用数据 |
 | 格子 | Cell | `Cell` | 宫殿里的一格。类型：书（有原文：PDF、EPUB、视频课）、笔记（没有原文）、分组 |
 | 分组 | Group | `kind: 'group'` | 把一格拖到另一格上合成的格子，只能放在宫殿最外层 |

@@ -122,20 +122,14 @@ export interface AddCellArgs {
   outlineSource?: Item['outlineSource']
 }
 
-/** 演示网页（#107）。站还没做好时，这个地址先跳转到 README。 */
-export const WELCOME_URL = 'https://dsh-palace.pages.dev'
-
-/**
- * 第一次创建数据目录时放进的一格「什么是 Memory Palace」：点开在浏览器打开演示网页。
- * 只在新数据目录里调用一次，用户删掉后不会再出现。不在 HTTP 白名单里。
- */
+/** 首次使用的说明留在本机，不打开演示站。 */
 export async function seedWelcome(store: Store): Promise<Cell> {
-  // 一次写入完整的格子，不会留下没有网址的半成品
   return store.mutate((tx) => {
-    // 副标题「什么是」+ 主标题「Memory Palace ↗」：主标题最多两行，全写在主标题里会被截断；↗ 提示点开去浏览器
-    const cell: Cell = { id: newId('c'), kind: 'note', parentId: null, ...firstEmptySlot(tx.palace, null), title: 'Memory Palace ↗', subtitle: '什么是', icon: 'open-book', href: WELCOME_URL, createdAt: nowIso() }
+    const cell: Cell = { id: newId('c'), kind: 'note', parentId: null, ...firstEmptySlot(tx.palace, null), title: '使用说明', subtitle: 'Memory Palace', icon: 'open-book', createdAt: nowIso() }
     tx.palace.cells.push(cell)
-    tx.createItem(emptyItem(cell.id, null))
+    const item = emptyItem(cell.id, null)
+    item.cards.push({ id: newId('k'), type: 'thought', note: '本地会话记忆会自动收集 Codex 用户消息和最终答复。请在「会话记忆」中搜索原文；「使用说明」介绍同步与隐私边界。宫殿画布可以手工记卡片，所有外部链接均不打开。', createdAt: nowIso() })
+    tx.createItem(item)
     return cell
   })
 }

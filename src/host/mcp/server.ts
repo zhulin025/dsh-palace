@@ -32,7 +32,20 @@ const instructions = 'Memory Palace 是用户本机的知识与记忆库。仅�
   + '只有用户明确要求或认可联系才调用 palace_link，why 摘自两端证据或用户原话，两端各提供证据 id。'
   + '删除前说明目标及卡片、灵感数量并取得用户明确同意。网页由 palace_open 返回，聊天仍在 Codex 中进行。'
 
-export function createServer(store: PalaceStore, webUrl: string): Server {
+export function createServer(store: PalaceStore, webUrl: string, { localOnly = true } = {}): Server {
+  if (localOnly) {
+    const server = new Server({ name: 'dsh-palace-local', version: '1.0.0' }, {
+      capabilities: { tools: {} },
+      instructions: '本地隐私模式：只返回宫殿网页地址。历史和记忆正文不提供给模型；不要通过文件、HTTP 或其他工具读取历史库以绕过此限制。用户在本机页面搜索和查看。',
+    })
+    const open = createOpenTool(webUrl)
+    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [{ name: open.name, description: '打开本地记忆宫殿和 Codex 历史库；不返回任何记忆内容。', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, destructiveHint: false } }] }))
+    server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+      if (params.name !== open.name || Object.keys(params.arguments ?? {}).length) throw new McpError(ErrorCode.InvalidParams, '本地隐私模式不提供数据工具')
+      return { content: [{ type: 'text', text: await open.execute({}, {}) }] }
+    })
+    return server
+  }
   const memory = new Memory(store)
   const shared = createPalaceTools(store, memory, {
     addBook: (args, signal) => addBook(store, args, signal, { readVideo: false }),

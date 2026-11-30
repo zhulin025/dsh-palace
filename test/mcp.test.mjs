@@ -25,7 +25,7 @@ test('MCP 暴露完整工具，和 Harness 交替写入后都能读到结果', a
   const harness = new PalaceStore(dir)
   const note = await addCell(harness, { kind: 'note', title: '甲' })
   const url = 'http://127.0.0.1:4196/'
-  const server = createServer(new PalaceStore(dir, { create: false }), url)
+  const server = createServer(new PalaceStore(dir, { create: false }), url, { localOnly: false })
   const client = new Client({ name: 'test', version: '1.0.0' })
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   t.after(async () => { await client.close(); await server.close() })

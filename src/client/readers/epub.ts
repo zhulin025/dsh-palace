@@ -226,11 +226,11 @@ export async function mountEpub(el: HTMLElement, opts: {
     doc.addEventListener('click', (e) => {
       const tap = press
       press = undefined
-      // 静态演示的豆瓣书目从外层打开，EPUB iframe 继续禁止弹窗。
+      // 阅读器中的外部链接也只显示原文，不跳转或拉起浏览器。
       const link = (e.target as Element | null)?.closest?.('a[href]')?.getAttribute('href')
-      if (opts.demoTitlePage && link != null && /^https:\/\/book\.douban\.com\/subject\/\d+\/$/.test(link)) {
+      if (link && /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(link)) {
         e.preventDefault()
-        window.open(link, '_blank', 'noopener,noreferrer')
+        e.stopImmediatePropagation()
         return
       }
       if (!tap || tap.moved || performance.now() - tap.time > 450 || e.detail > 1 || opts.onWord === undefined) return

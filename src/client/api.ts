@@ -69,3 +69,18 @@ export async function lookupWord(word: string): Promise<WordLookup> {
 export async function openDictionary(word: string): Promise<void> {
   await post('open-dictionary', { word })
 }
+
+
+/** 历史正文仅供本地页面使用，不通过 MCP 提供。 */
+export async function historyStatus(): Promise<import('../shared/history.ts').HistoryStatus> {
+  return readJson(await fetch(apiUrl('history-status'), { cache: 'no-store' }))
+}
+export async function historyList(q: string, project: string, page: number): Promise<import('../shared/history.ts').HistoryList> {
+  return readJson(await fetch(apiUrl('history-list', { q, project, page: String(page) }), { cache: 'no-store' }))
+}
+export async function historyDetail(key: string): Promise<import('../shared/history.ts').HistoryDetail> {
+  return readJson(await fetch(apiUrl('history-detail', { key }), { cache: 'no-store' }))
+}
+export async function historyControl(action: 'sync' | 'pause' | 'resume' | 'forget' | 'restore', key?: string): Promise<import('../shared/history.ts').HistoryStatus> {
+  return post('history-control', { action, key })
+}

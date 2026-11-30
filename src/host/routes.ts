@@ -38,7 +38,7 @@ function addCell(store: PalaceStore, args: Record<string, unknown>): Promise<unk
 
 /** 前端可调用的写操作白名单。 */
 const OPS: Record<string, Op> = {
-  addBook,
+  addBook: (store: PalaceStore, args: Parameters<typeof addBook>[1], signal?: AbortSignal) => addBook(store, args, signal, { readVideo: false }),
   addCell,
   updateCell: core.updateCell,
   moveCell: core.moveCell,
@@ -254,7 +254,7 @@ export function createRoutes(store: PalaceStore, active: ActiveItems, memory = n
     // 只打开格子里登记过的东西，不接受任意路径
     route('POST', 'open', ({ body }) => {
       // 底栏「ⓘ」：打开演示网页（和「什么是 Memory Palace」那一格同一个地址，#107）
-      if (body.target === 'welcome') { openExternal(core.WELCOME_URL); return json({ ok: true }) }
+      if (body.target === 'welcome') return json({ ok: true, message: '请查看本地使用说明；外部教程已移除。' })
       if (body.target === 'dataDir') {
         openExternal(store.dir)
         return json({ ok: true })

@@ -4,26 +4,63 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { LocalHistory } from './history.ts'
 import type { PalaceStore } from '../../core/store.ts'
 import { createRoutes } from '../routes.ts'
 
 const HOST = '127.0.0.1'
 const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memory Palace</title><div id="app"></div><script src="/palace-web.js" defer></script></html>'
 
-export async function startWeb(store: PalaceStore, port = 4196) {
+export async function startWeb(store: PalaceStore, port = 4196, history?: LocalHistory) {
   const routes = new Map(createRoutes(store, new Map()).map(route => [route.path, route]))
   const server = createServer(async (req, res) => {
     const host = req.headers.host, port = req.socket.localPort, origin = `http://${host}`
     // 校验主机名；浏览器同源的 Origin 才能调用有副作用的接口。
     if ((host !== `${HOST}:${port}` && host !== `localhost:${port}`) ||
         (req.method !== 'GET' && req.headers.origin !== origin)) { res.writeHead(403).end(); return }
+    res.setHeader('cache-control', 'no-store')
+    res.setHeader('referrer-policy', 'no-referrer')
+    res.setHeader('content-security-policy', "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('x-frame-options', 'DENY')
     res.setHeader('cross-origin-resource-policy', 'same-origin')
     try {
       const url = new URL(req.url ?? '/', origin)
-      const { pathname } = url
       if (url.origin !== origin) { res.writeHead(403).end(); return }
+      const { pathname } = url
+      const from = req.headers.origin, site = req.headers['sec-fetch-site']
+      if ((from !== undefined && from !== origin) || site === 'cross-site' || site === 'same-site') { res.writeHead(403).end(); return }
+      // 本地历史只通过同源页面读取，绝不注册成 MCP 工具。
+      if (pathname.startsWith('/api/dsh-palace/history')) {
+        if (!history) { res.writeHead(404).end(); return }
+        const json = (value: unknown, status = 200) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(value))
+        if (req.method === 'GET' && pathname.endsWith('/history-status')) { json(history.status()); return }
+        if (req.method === 'GET' && pathname.endsWith('/history-list')) {
+          const page = Math.max(0, Math.min(100000, Number(url.searchParams.get('page')) || 0))
+          json(history.list((url.searchParams.get('q') ?? '').slice(0, 500), url.searchParams.get('project') ?? '', Math.floor(page))); return
+        }
+        if (req.method === 'GET' && pathname.endsWith('/history-detail')) {
+          const detail = history.detail(url.searchParams.get('key') ?? '')
+          json(detail ?? { ok: false, error: '会话不存在' }, detail ? 200 : 404); return
+        }
+        if (req.method === 'POST' && pathname.endsWith('/history-control')) {
+          let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 4096) { json({ ok: false, error: '请求过大' }, 413); return } }
+          const input = JSON.parse(body)
+          if (input.action === 'pause') history.pause(true)
+          else if (input.action === 'resume') { history.pause(false); void history.sync() }
+          else if (input.action === 'sync') void history.sync()
+          else if (input.action === 'forget' && typeof input.key === 'string') history.forget(input.key)
+          else if (input.action === 'restore') { history.restoreExcluded(); void history.sync() }
+          else { json({ ok: false, error: '未知操作' }, 400); return }
+          json(history.status()); return
+        }
+        res.writeHead(405).end(); return
+      }
+      // 宿主打开文件可能拉起浏览器；隐私版统一禁止外部程序入口。
+      if (pathname === '/api/dsh-palace/open' || pathname === '/api/dsh-palace/open-dictionary') {
+        res.writeHead(403, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: '本地隐私模式不打开外部链接或程序' })); return
+      }
+      if (req.method === 'GET' && pathname === '/favicon.ico') { res.writeHead(204).end(); return }
       if (req.method === 'GET' && pathname === '/') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page)
         return
@@ -35,8 +72,6 @@ export async function startWeb(store: PalaceStore, port = 4196) {
       }
       const route = routes.get(pathname)
       if (route === undefined) { res.writeHead(404).end(); return }
-      const from = req.headers.origin, site = req.headers['sec-fetch-site']
-      if ((from !== undefined && from !== origin) || site === 'cross-site' || site === 'same-site') { res.writeHead(403).end(); return }
       if ((req.method !== 'GET' && req.method !== 'POST') || !route.methods.includes(req.method)) {
         res.writeHead(405, { allow: route.methods.join(', ') }).end()
         return
@@ -51,7 +86,7 @@ export async function startWeb(store: PalaceStore, port = 4196) {
       else await pipeline(Readable.from(response.body as unknown as AsyncIterable<Uint8Array>), res)
     } catch (error) {
       if (res.destroyed) return
-      console.error('[dsh-palace:localhost]', error)
+      console.error('[dsh-palace:localhost] 本地请求失败')
       if (res.headersSent) res.destroy()
       else res.writeHead(500).end('宫殿网页请求失败')
     }

@@ -52,6 +52,10 @@ function readContent(file) {
 
 const problems = []
 for (const file of listFiles()) {
+  if (file.split('/').includes('codex-history')) {
+    problems.push('禁止提交或发布 codex-history 私人会话目录')
+    continue
+  }
   if (SKIP.has(file)) continue
   const ext = extname(file).toLowerCase()
   if (file.endsWith('.local.md') || file.endsWith('.local.txt')) {
