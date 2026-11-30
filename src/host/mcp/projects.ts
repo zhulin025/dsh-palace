@@ -83,7 +83,7 @@ export class ProjectMemory {
     if (!this.job) this.state = this.read()
     return { ...this.state, busy: !!this.job, phase: this.phase, error: this.error, completed: this.completed, total: this.total, models: this.models }
   }
-  start() { void this.sync(); this.timer = setInterval(() => { if (!this.job) void this.sync() }, 60_000); this.timer.unref() }
+  start() { void this.sync(); this.timer = setInterval(() => { if (!this.job) void this.sync() }, 86_400_000); this.timer.unref() }
   cancel() { this.abort?.abort() }
   stop() { if (this.timer) clearInterval(this.timer); this.abort?.abort() }
   cover(key: string) { const p = this.read().projects.find(p => p.key === key); return p?.cover }
@@ -197,7 +197,7 @@ export class ProjectMemory {
           item.cards.push({ id, type: 'excerpt', quote: e.text, note: `来源：${e.source}（原文选段）`, createdAt: stamp(), projectEvidence: true } as any)
         }
         item.inspirations = item.inspirations.filter(i => !(i as any).projectProfile)
-        if (p.profile?.fingerprint === p.fingerprint) item.inspirations.push({ id: 'i_' + hash(p.key + ':profile').slice(0, 10), title: '项目特点 · 本地模型整理（待核实）', body: p.profile.summary + '\n\n' + p.profile.features.map(f => `- ${f.text}\n${f.evidence.map(e => `  原话：${e.quote}`).join('\n')}`).join('\n'), createdAt: p.profile.at, projectProfile: true } as any)
+        if (p.profile?.fingerprint === p.fingerprint) item.inspirations.push({ id: 'i_' + hash(p.key + ':profile').slice(0, 10), title: '项目特点 · 模型整理（待核实）', body: p.profile.summary + '\n\n' + p.profile.features.map(f => `- ${f.text}\n${f.evidence.map(e => `  原话：${e.quote}`).join('\n')}`).join('\n'), createdAt: p.profile.at, projectProfile: true } as any)
       }
       // 来源被移除时清除托管摘录，但保留格子和手写内容。
       const live = new Set(projects.map(p => p.key))
@@ -223,6 +223,45 @@ export class ProjectMemory {
       this.state.merges ??= {}
       for (const key of Object.keys(this.state.merges)) if (this.state.merges[key] === from) this.state.merges[key] = to
       this.state.merges[from] = to; this.persist(); await this.collect()
+    })
+  }
+  /** Codex 显式读取有界材料；本程序不连接远程模型。 */
+  analysisInput() {
+    const state = this.view()
+    return { schema: 1, projects: state.projects.map(p => ({ key: p.key, title: p.title, fingerprint: p.fingerprint, category: p.category,
+      profile: p.profile, evidence: p.evidence })), collisions: state.collisions.map(c => ({ id: c.id, from: c.from, to: c.to, fingerprints: c.fingerprints, status: c.status })) }
+  }
+  /** 整批先验证指纹和原话，再写入；模型不能把候选标记为用户认可。 */
+  applyCodex(input: any) {
+    return this.run('保存 Codex 分析', async () => {
+      if (input?.schema !== 1 || !Array.isArray(input.profiles) || !Array.isArray(input.collisions)) throw new Error('分析格式错误')
+      const profiles = input.profiles.map((entry: any) => {
+        const project = this.state.projects.find(p => p.key === entry.key)
+        if (!project || entry.fingerprint !== project.fingerprint) throw new Error('资料已变化')
+        return { project, profile: validateProfile(entry, project, 'Codex') }
+      })
+      const collisions: Collision[] = input.collisions.map((entry: any) => {
+        const a = this.state.projects.find(p => p.key === entry.from), b = this.state.projects.find(p => p.key === entry.to)
+        if (!a || !b || a === b || entry.fingerprints?.[0] !== a.fingerprint || entry.fingerprints?.[1] !== b.fingerprint) throw new Error('关联资料已变化')
+        if (!['strong', 'medium'].includes(entry.strength) || !text(entry.reason) || !text(entry.title) || !text(entry.idea) || !text(entry.firstStep) || !text(entry.risk)) throw new Error('关联信息不完整')
+        const evidence = (Array.isArray(entry.evidence) ? entry.evidence : []).map((e: any) => {
+          const p = [a, b].find(p => p.key === e.project), source = p?.evidence.find(s => s.id === e.id), quote = text(e.quote, 400)
+          if (!source || !quote || !source.text.includes(quote)) throw new Error('关联原话不符')
+          return { project: p!.key, id: source.id, quote }
+        })
+        if (![a, b].every(p => evidence.some((e: any) => e.project === p.key))) throw new Error('需要双方依据')
+        return { id: hash([a.key, b.key].sort().join(':')), from: a.key, to: b.key, title: text(entry.title, 100), idea: text(entry.idea), firstStep: text(entry.firstStep), risk: text(entry.risk),
+          strength: entry.strength, reason: text(entry.reason), analyst: 'Codex', evidence, fingerprints: [a.fingerprint, b.fingerprint], status: 'candidate', at: stamp() }
+      })
+      for (const { project, profile } of profiles) { project.profile = profile; if (!project.sources.includes('灵感收集器')) project.category = profile.category }
+      for (const c of collisions) {
+        const old = this.state.collisions.find(x => x.id === c.id)
+        // 用户已否定或认可的关系不被自动分析覆盖。
+        if (old && old.status !== 'candidate') continue
+        this.state.collisions = [...this.state.collisions.filter(x => x.id !== c.id), c]
+      }
+      this.state.groups = [...new Set(this.state.projects.map(p => p.category))]
+      this.state.model = 'Codex'; await this.writeCells(); this.persist()
     })
   }
   analyze(model: string) {

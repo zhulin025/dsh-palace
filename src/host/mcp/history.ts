@@ -6,6 +6,7 @@ import { basename, join, relative } from 'node:path'
 
 import type { HistoryEntry, HistoryStatus } from '../../shared/history.ts'
 interface Session {
+  extractionVersion?: number
   schema: 1
   key: string
   sessionId: string
@@ -40,10 +41,10 @@ export function extractMessage(record: Record<string, any>): { role: 'user' | 'a
   if (p.role !== 'user' && !(p.role === 'assistant' && final)) return
   let text = p.content.filter((c: any) => ['input_text', 'output_text', 'text'].includes(c?.type) && typeof c.text === 'string').map((c: any) => c.text).join('\n').trim()
   if (p.role === 'user') {
-    if (/^# AGENTS\.md instructions\b/.test(text)) return
-    text = text.replace(/<(environment_context|INSTRUCTIONS|permissions instructions|system-reminder)>[\s\S]*?<\/\1>/g, '').trim()
+    if (/^# AGENTS\.md instructions\b/.test(text) || text.startsWith('Side conversation boundary.')) return
+    text = text.replace(/<(environment_context|INSTRUCTIONS|permissions instructions|system-reminder|skill|in-app-browser-context|recommended_plugins|codex_internal_context|external_codex_apps_open_page|external_codex_apps_selected_page_part_\d+_of_\d+)(?:\s[^>]*)?>[\s\S]*?<\/\1>/g, '').trim()
   }
-  if (!text || text.startsWith('<turn_aborted>')) return
+  if (!text || text.startsWith('<turn_aborted>') || /^# AGENTS\.md instructions\b/.test(text)) return
   return { role: p.role, text }
 }
 
@@ -108,7 +109,7 @@ export class LocalHistory {
     }
   }
 
-  start(interval = 30_000) {
+  start(interval = 86_400_000) {
     if (this.timer) return
     this.stopped = false
     void this.sync()
@@ -209,14 +210,14 @@ export class LocalHistory {
     if (!stat.isFile() || stat.isSymbolicLink()) return
     const old = this.sessions.get(key)
     const source = relative(this.codexHome, file)
-    if (old?.workspace !== undefined && old.repository !== undefined && old?.size === stat.size && old.mtime === stat.mtimeMs) {
+    if (old?.extractionVersion === 3 && old?.workspace !== undefined && old.repository !== undefined && old?.size === stat.size && old.mtime === stat.mtimeMs) {
       if (old.source !== source) { old.source = source; save(join(this.dir, key + '.json'), old) }
       return
     }
     // 追加从上个完整换行继续；截断、替换或等长改写则重新构建这一份摘录。
-    const append = old && old.workspace !== undefined && old.repository !== undefined && stat.ino === old.inode && stat.size > old.size
+    const append = old && old.extractionVersion === 3 && old.workspace !== undefined && old.repository !== undefined && stat.ino === old.inode && stat.size > old.size
     const s: Session = append ? { ...old, entries: [...old.entries], source } : {
-      schema: 1, key, sessionId: '', source, project: '未分类项目', workspace: '', repository: '', title: '未命名会话', offset: 0, lines: 0,
+      schema: 1, extractionVersion: 3, key, sessionId: '', source, project: '未分类项目', workspace: '', repository: '', title: '未命名会话', offset: 0, lines: 0,
       size: 0, mtime: 0, inode: stat.ino, updatedAt: '', entries: [],
     }
     const seen = new Set(s.entries.map(e => e.id))

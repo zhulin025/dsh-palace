@@ -67,7 +67,7 @@ src/shared   前后端共用的数据类型
 ```
 
 - **数据目录**默认在 `~/Documents/dsh-palace-data/`，包含 `palace.json`、`items/`、`images/`、`memory/`（me.md 和格子页）、`links.jsonl`（联想）。详见 `docs/CONTRACT.md`。
-- **Codex 隐私版**：默认数据目录 `~/.local/share/dsh-palace/`，本机历史摘录在其 `codex-history/`，宿主层增量导入，不进 Core、不通过 MCP 返回正文。MCP 仅 `palace_open`，页面默认显示项目与灵感（本地收集器与历史聚合，Ollama 可选离线提炼），私人项目映射在 `project-memory/`；运行时禁止外链和外部请求。
+- **Codex 隐私版**：默认数据目录 `~/.local/share/dsh-palace/`，本机历史摘录在其 `codex-history/`，宿主层增量导入，不进 Core、不通过 MCP 返回正文。MCP 仅 `palace_open`，页面默认显示关联地图（每日 Codex 任务提炼，必要片段进入其模型上下文），私人项目映射在 `project-memory/`；网页禁止外链和外部请求；Codex 分析不再属于完全离线模式。
 - **宿主**：现在支持 DeepSeek Harness、ChatGPT 桌面端 Codex（本地 MCP 和浏览器宫殿）和演示站（`demo/`：一座只读的宫殿，访客自己逛，可以试着挪格子、换图标（Core 的 ops 在内存里跑，刷新复原）；宫殿和阅览室用插件的真实组件，数据在 `demo/data/`，格式和真实数据目录一样，另加 `chats.json` 放聊天记录，#107）。Claude 在规划中。
 
 ## 地图

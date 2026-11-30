@@ -12,6 +12,8 @@ const PER_CELL = 5
 const MAX_STRANDS = 5
 
 interface Props {
+  onSelect?: (id: string) => void
+  focused?: string
   arcs: Arc[]
   cells: Cell[]
   hover?: string
@@ -23,7 +25,7 @@ interface Props {
   worldCell: (c: Cell) => { col: number; row: number }
 }
 
-export function Arcs({ arcs, cells, hover, amount, m, cam, size, B, worldCell }: Props) {
+export function Arcs({ arcs, cells, hover, amount, m, cam, size, B, worldCell, onSelect, focused }: Props) {
   const byId = new Map(cells.filter(c => c.kind !== 'group').map(c => [c.id, c]))
   // 电弧落在格子右上角（月亮 / 图标的位置），跟着图标一起抬高
   const anchor = (c: Cell) => {
@@ -38,7 +40,7 @@ export function Arcs({ arcs, cells, hover, amount, m, cam, size, B, worldCell }:
     if (!byId.has(a.from) || !byId.has(a.to)) return false
     const strong = (count.get(a.from) ?? 0) < PER_CELL || (count.get(a.to) ?? 0) < PER_CELL
     if (strong) for (const id of [a.from, a.to]) count.set(id, (count.get(id) ?? 0) + 1)
-    return strong || a.from === hover || a.to === hover
+    return strong || a.from === hover || a.to === hover || a.suggestionId === focused
   })
   if (shown.length === 0) return null
 
@@ -47,7 +49,7 @@ export function Arcs({ arcs, cells, hover, amount, m, cam, size, B, worldCell }:
     const a = anchor(byId.get(arc.from)!), b = anchor(byId.get(arc.to)!)
     const geo = arcPaths({ a: a.screen, b: b.screen, wa: a.world, wb: b.world, strands: Math.min(arc.strands, MAX_STRANDS), seed: index, m, amount, scale: cam.scale })
     const days = Math.max(0, (now - Date.parse(arc.lastAt)) / 86400000)
-    const related = hover !== undefined && (arc.from === hover || arc.to === hover)
+    const related = arc.suggestionId !== undefined && arc.suggestionId === focused || hover !== undefined && (arc.from === hover || arc.to === hover)
     return { arc, index, geo, related, fade: 0.45 + 0.55 * Math.exp(-days / 60) }
   })
 
@@ -55,8 +57,9 @@ export function Arcs({ arcs, cells, hover, amount, m, cam, size, B, worldCell }:
     <>
       <svg className="mp-arcs" width={size.w} height={size.h} style={{ opacity: amount }} aria-hidden="true">
         {drawn.map(({ arc, index, geo, related, fade }) => (
-          <g key={`${arc.from}|${arc.to}`} className={`mp-arc ${related ? 'is-related' : hover !== undefined ? 'is-muted' : ''}`}
-            style={hover === undefined ? { opacity: 0.76 * fade } : undefined}>
+          <g key={`${arc.from}|${arc.to}`} className={`mp-arc ${arc.suggestionId ? 'is-suggestion' : ''} ${arc.strength === 'strong' ? 'is-strong' : ''} ${related ? 'is-related' : hover !== undefined ? 'is-muted' : ''}`}
+            style={!related && hover === undefined ? { opacity: 0.76 * fade } : undefined}>
+            {arc.suggestionId && <path d={geo.strands[0]} className="mp-arc-hit" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onSelect?.(arc.suggestionId!) }} />}
             {geo.strands.map((d, s) => (
               <g key={s} className="mp-arc-strand" style={{ '--arc-delay': `${-index * 0.73 - s * 1.17}s` } as CSSProperties}>
                 <path className="mp-arc-halo" d={d} />

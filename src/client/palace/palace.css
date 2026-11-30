@@ -349,3 +349,8 @@
 /* 「学到这里」：浅灰倒三角，不发光（白色发光在浅底上看不见） */
 .mp-hard .mp-room-panel .nb-upto i { border-top-color: #b9b5ae; filter: none; }
 .mp-hard .mp-room-panel .nb-upto:hover i { border-top-color: var(--mp-quiet); filter: none; }
+/* 模型发现的关联仅是候选，不伪装成用户确认的电弧。 */
+.mp-arc.is-suggestion .mp-arc-core { stroke: #bd7d38; stroke-dasharray: 5 6; stroke-width: 1.8; }
+.mp-arc.is-suggestion .mp-arc-current { stroke: #f4b967; }
+.mp-arc.is-suggestion.is-strong .mp-arc-core { stroke-width: 2.6; }
+.mp-arc .mp-arc-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }

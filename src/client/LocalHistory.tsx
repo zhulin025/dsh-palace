@@ -43,12 +43,12 @@ export function LocalHistory() {
   return <main className="local-history">
     <header className="history-heading">
       <div><p className="history-eyebrow">CODEX · 仅保存在这台电脑</p><h1>从对话里，找回思路。</h1>
-        <p>自动收集本机的用户消息与最终答复。保留原话和来源，不上传，不把 AI 答复当成你的事实。</p></div>
+        <p>自动收集本机的用户消息与最终答复。保留原话和来源，不把 AI 答复当成你的事实；每日 Codex 分析会读取必要片段。</p></div>
       <span className="history-badge">本地隐私模式</span>
     </header>
     <section className="history-status" aria-label="同步状态">
       <strong>{status?.sessions ?? 0} 份会话</strong><span>{status?.entries ?? 0} 条摘录</span>
-      <span role="status">{status?.paused ? '已暂停自动同步' : status?.syncing ? '正在本机导入…' : '每 30 秒检查新增内容'}</span>
+      <span role="status">{status?.paused ? '已暂停自动同步' : status?.syncing ? '正在本机导入…' : '每天检查新增内容'}</span>
       <button disabled={!status || status.syncing || status.paused} onClick={() => void control('sync')}>立即同步</button>
       <button disabled={!status} onClick={() => void control(status?.paused ? 'resume' : 'pause')}>{status?.paused ? '恢复同步' : '暂停同步'}</button>
     </section>
@@ -70,7 +70,7 @@ export function LocalHistory() {
         <div className="history-pagination"><button disabled={!page} onClick={() => setPage(p => p - 1)}>上一页</button><span>{page + 1}</span><button disabled={(page + 1) * 30 >= list.total} onClick={() => setPage(p => p + 1)}>下一页</button></div>
       </section>
       <section className="history-detail" aria-label="会话摘录">
-        {!detail ? <div className="history-empty"><h2>选择一份对话</h2><p>这里展示有来源的原文摘录。所有内容只在本机页面显示，链接以纯文本呈现。</p><p>当前没有连接本地模型，因此不会生成推断性的偏好、事实或 AI 摘要。</p></div> : <>
+        {!detail ? <div className="history-empty"><h2>选择一份对话</h2><p>这里展示有来源的原文摘录。完整摘录在本机页面显示，链接以纯文本呈现。</p><p>项目特点与关联由 Codex 每日任务更新，可在宫殿地图中查看。</p></div> : <>
           <h2>{detail.title}</h2><p className="history-meta">{detail.project} · 会话 {detail.sessionId || '未记录编号'}</p>
           <p className="history-source">来源：{detail.source}</p>
           <details><summary>移除此会话的本地摘录</summary><p>仅删除本地历史库的副本，并停止重新导入这一份会话。不会删除 Codex 原日志。</p>

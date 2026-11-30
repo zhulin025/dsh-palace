@@ -142,3 +142,9 @@ test('跨流分块的 UTF-8 长文本、无效 JSON 值和非 final channel 不�
   await history.sync()
   assert.equal(history.status().entries, 3)
 })
+
+test('宿主推荐清单、技能和旁支边界不是用户项目资料', () => {
+  const record=text=>({type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}})
+  for (const text of ['<recommended_plugins>metadata</recommended_plugins>', '<skill><name>example</name>instructions</skill>', '<codex_internal_context source="user_goal">context</codex_internal_context>', 'Side conversation boundary. inherited context', '<INSTRUCTIONS>rules</INSTRUCTIONS>\n# AGENTS.md instructions']) assert.equal(extractMessage(record(text)),undefined)
+  assert.equal(extractMessage(record('<in-app-browser-context source="ambient-ui-state">metadata</in-app-browser-context>\n请整理项目')).text,'请整理项目')
+})

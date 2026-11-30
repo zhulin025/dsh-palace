@@ -92,7 +92,7 @@ export function useItem(id: string | undefined): { item?: Item; error?: string }
 }
 
 /** 电弧（#8，由联想算出，见 CONTRACT §8）。 */
-export interface Arc { from: string; to: string; strands: number; why: string; lastAt: string }
+export interface Arc { suggestionId?: string; strength?: 'strong' | 'medium'; from: string; to: string; strands: number; why: string; lastAt: string }
 
 /** 电弧列表；宫殿数据变了就重新拉取。enabled 为 false 时不请求（平面视图用不到）。 */
 export function useArcs(enabled: boolean): Arc[] {

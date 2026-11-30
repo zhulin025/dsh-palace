@@ -19,7 +19,7 @@ import { Moon, percentText } from './Moon.tsx'
 import { iconOf } from './icons.ts'
 import { ReadBook } from './ReadBook.tsx'
 import { PalaceChat } from '../chat/PalaceChat.tsx'
-import { palaceOp, useArcs, usePalace } from './data.ts'
+import { palaceOp, useArcs, usePalace, type Arc } from './data.ts'
 import { Arcs } from './Arcs.tsx'
 import { delta, matrixOf, project, spreadDrop, spreadLayout, unproject, type Matrix, type SpreadLayout } from './projection.ts'
 import { lightScheme } from './light.ts'
@@ -114,6 +114,10 @@ type Gesture =
  * - footer：放在底栏最右边的按钮。
  */
 export interface PalaceProps {
+  defaultIso?: boolean
+  suggestedArcs?: Arc[]
+  onArcSelect?: (id: string) => void
+  focusedArc?: string
   onHelp?: () => void
   initialItemId?: string
   start?: (size: { w: number; h: number }) => { col: number; row: number; scale: number }
@@ -121,7 +125,7 @@ export interface PalaceProps {
   sampleTitlePages?: boolean
 }
 
-export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId }: PalaceProps = {}) {
+export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId, defaultIso, suggestedArcs = [], onArcSelect, focusedArc }: PalaceProps = {}) {
   const { palace, summaries, error } = usePalace()
   const rootRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>({ w: 0, h: 0 })
@@ -164,7 +168,7 @@ export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId 
   const [roomSession, setRoomSession] = useState<{ cellId: string; sessionId: string }>()
   const setChatOpen = (open: boolean) => { localStorage.setItem('dsh-palace:chat-open', open ? '1' : '0'); setChatOpenState(open) }
   // 轴测视图（记在本机）。proj 是动画中的当前值：amount 投影程度，spread 分组展开程度
-  const [iso, setIso] = useState(() => localStorage.getItem(VIEW_KEY) === 'iso')
+  const [iso, setIso] = useState(() => defaultIso ?? (localStorage.getItem(VIEW_KEY) === 'iso'))
   const [proj, setProj] = useState<Proj>(() => (iso ? { amount: 1, spread: 1, open: 0 } : { amount: 0, spread: 0, open: 0 }))
   const [tab, setTab] = useState<NotebookTab>('progress')
   /** 打开阅览室前的镜头，关上时回去。 */
@@ -686,7 +690,7 @@ export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId 
         return <div key={e.cell.id} className="mp-iso-folder" style={{ ...rect(p.col * B, p.row * B, (1 + (e.w - 1) * t) * B, (1 + (e.h - 1) * t) * B), opacity: t * outside }} />
       })}
       {spreading && cam !== undefined && proj.amount > 0.001 && selected === undefined && (
-        <Arcs arcs={arcs} cells={cells} hover={hover} amount={proj.amount} m={m} cam={cam} size={size} B={B} worldCell={worldCell} />
+        <Arcs arcs={[...arcs, ...suggestedArcs]} onSelect={onArcSelect} focused={focusedArc} cells={cells} hover={hover} amount={proj.amount} m={m} cam={cam} size={size} B={B} worldCell={worldCell} />
       )}
 
       {spreading

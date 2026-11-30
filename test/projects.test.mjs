@@ -112,3 +112,25 @@ test('用户明确合并后只留一个格子，重扫仍合并且保留手写�
   assert.equal(projects.view().projects.length,1)
   assert.equal(projects.view().projects[0].evidence.length,2)
 })
+
+test('Codex 批次验证指纹和原话，候选显示但不自动认可，重放不重复', async t => {
+  const {file,projects,store}=setup(t)
+  await projects.importCollector(file)
+  const [a,b]=projects.view().projects
+  const profile=p=>({key:p.key,fingerprint:p.fingerprint,summary:'从原文提炼的项目目标',category:'记录',features:[{text:'记录与展示',evidence:[{id:p.evidence[0].id,quote:p.evidence[0].text.slice(0,10)}]}]})
+  const c={from:a.key,to:b.key,fingerprints:[a.fingerprint,b.fingerprint],title:'组合实验',idea:'把两种记录结合',firstStep:'先用一条记录验证',risk:'映射尚需验证',strength:'medium',reason:'两种记录形式互补',evidence:[a,b].map(p=>({project:p.key,id:p.evidence[0].id,quote:p.evidence[0].text.slice(0,10)}))}
+  const input={schema:1,profiles:[profile(a),profile(b)],collisions:[c]}
+  await projects.applyCodex({...input,collisions:[{...c,evidence:[{...c.evidence[0],quote:'凭空编造'},c.evidence[1]]}]})
+  assert.ok(projects.view().error)
+  assert.equal(projects.view().projects.filter(p=>p.profile).length,0)
+  await projects.applyCodex(input); await projects.applyCodex(input)
+  assert.equal(projects.view().error,'')
+  assert.equal(projects.view().projects.filter(p=>p.profile?.model==='Codex').length,2)
+  assert.equal(projects.view().collisions.length,1)
+  assert.equal(new Memory(store).arcs().length,0)
+  await projects.decide(projects.view().collisions[0].id,false)
+  await projects.applyCodex(input)
+  assert.equal(projects.view().collisions[0].status,'dismissed')
+  await projects.applyCodex({...input,profiles:[{...profile(a),fingerprint:'outdated'}]})
+  assert.ok(projects.view().error)
+})
