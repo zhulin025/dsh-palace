@@ -7,6 +7,7 @@ import { seedWelcome } from '../../core/ops.ts'
 import { PalaceStore } from '../../core/store.ts'
 import { createServer } from './server.ts'
 import { installMcp } from './install.ts'
+import { ProjectMemory } from './projects.ts'
 import { LocalHistory } from './history.ts'
 import { startWeb } from './web.ts'
 
@@ -36,9 +37,11 @@ async function run() {
   }
   const history = new LocalHistory(process.env.CODEX_HOME || join(homedir(), '.codex'), dir)
   history.start()
-  const web = await startWeb(store, 4196, history)
+  const projects = new ProjectMemory(store, history)
+  projects.start()
+  const web = await startWeb(store, 4196, history, projects)
   const server = createServer(store, web.url)
-  server.onclose = () => { history.stop(); web.close() }
+  server.onclose = () => { history.stop(); projects.stop(); web.close() }
   process.stdin.once('end', () => void server.close())
   await server.connect(new StdioServerTransport()).catch(error => { web.close(); throw error })
 }

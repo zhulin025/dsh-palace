@@ -7,6 +7,8 @@
 | 中文 | English | 代码里 | 含义 |
 |---|---|---|---|
 | 宫殿 | Palace | `Palace`、`.mp-*` | 整张画布，所有格子所在的首页 |
+| 项目档案 | Project profile | `src/host/mcp/projects.ts` | 多个本地来源归到一个项目格子；模型特点附可核对的原文证据 |
+| 灵感碰撞候选 | Collision candidate | `src/shared/projects.ts` | 两个项目的组合用途、最小实验与风险，只有用户认可后才连电弧 |
 | 会话记忆 | Local session memory | `src/host/mcp/history.ts` | 从 Codex 本机日志增量收集的用户消息和最终答复原文摘录，仅本地页面读取，不注入模型 |
 | 本地隐私模式 | Local-only mode | `src/host/mcp/server.ts` | MCP 只返回页面地址，正文与搜索留在本机；不联网提炼、不打开外部链接 |
 | 浏览器宫殿 | Browser palace | `palace_open`、`src/client/localhost.tsx` | Codex 通过本机地址打开的宫殿画布，与 Harness 共用数据 |

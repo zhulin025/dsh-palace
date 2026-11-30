@@ -11,6 +11,8 @@ interface Session {
   sessionId: string
   source: string
   project: string
+  workspace?: string
+  repository?: string
   title: string
   offset: number
   lines: number
@@ -147,6 +149,11 @@ export class LocalHistory {
     if (!s) return undefined
     return { key: s.key, sessionId: s.sessionId, source: s.source, project: s.project, title: s.title, updatedAt: s.updatedAt, entries: s.entries }
   }
+  /** 仅宿主层使用，不能注册为 MCP 工具。 */
+  projectSources() {
+    this.readSettings()
+    return [...this.sessions.values()].map(s => ({ key: s.key, project: s.project, workspace: s.workspace ?? '', repository: s.repository ?? '', source: s.source, entries: s.entries }))
+  }
   sync(): Promise<void> {
     if (this.running) return this.running
     try { this.readSettings() } catch { this.errors++; return Promise.resolve() }
@@ -202,14 +209,14 @@ export class LocalHistory {
     if (!stat.isFile() || stat.isSymbolicLink()) return
     const old = this.sessions.get(key)
     const source = relative(this.codexHome, file)
-    if (old?.size === stat.size && old.mtime === stat.mtimeMs) {
+    if (old?.workspace !== undefined && old.repository !== undefined && old?.size === stat.size && old.mtime === stat.mtimeMs) {
       if (old.source !== source) { old.source = source; save(join(this.dir, key + '.json'), old) }
       return
     }
     // 追加从上个完整换行继续；截断、替换或等长改写则重新构建这一份摘录。
-    const append = old && stat.ino === old.inode && stat.size > old.size
+    const append = old && old.workspace !== undefined && old.repository !== undefined && stat.ino === old.inode && stat.size > old.size
     const s: Session = append ? { ...old, entries: [...old.entries], source } : {
-      schema: 1, key, sessionId: '', source, project: '未分类项目', title: '未命名会话', offset: 0, lines: 0,
+      schema: 1, key, sessionId: '', source, project: '未分类项目', workspace: '', repository: '', title: '未命名会话', offset: 0, lines: 0,
       size: 0, mtime: 0, inode: stat.ino, updatedAt: '', entries: [],
     }
     const seen = new Set(s.entries.map(e => e.id))
@@ -224,7 +231,8 @@ export class LocalHistory {
         if (!r || typeof r !== 'object' || Array.isArray(r)) { this.skippedLines++; continue }
         if (r.type === 'session_meta') {
           if (typeof r.payload?.id === 'string') s.sessionId = r.payload.id
-          if (typeof r.payload?.cwd === 'string') s.project = basename(r.payload.cwd) || '未分类项目'
+          if (typeof r.payload?.git?.repository_url === 'string') s.repository = hash(r.payload.git.repository_url.replace(/\.git$/, ''))
+          if (typeof r.payload?.cwd === 'string') { s.workspace = r.payload.cwd; s.project = basename(r.payload.cwd) || '未分类项目' }
         }
         const message = extractMessage(r)
         if (!message) continue

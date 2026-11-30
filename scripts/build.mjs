@@ -45,7 +45,7 @@ await build({
   entryPoints: [resolve(root, 'src/host/mcp/index.ts')],
   outfile: resolve(root, 'lib/mcp.js'),
   minify: true,
-  banner: { js: '#!/usr/bin/env node\nimport { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
+  banner: { js: '#!/usr/bin/env node\nimport { createRequire } from "node:module"; const require = createRequire(import.meta.url);\nimport { fileURLToPath as bundleFilePath } from "node:url"; import { dirname as bundleDirname } from "node:path"; const __filename = bundleFilePath(import.meta.url); const __dirname = bundleDirname(__filename);' },
 })
 
 // ---- 浏览器宫殿 ----

@@ -52,8 +52,8 @@ function readContent(file) {
 
 const problems = []
 for (const file of listFiles()) {
-  if (file.split('/').includes('codex-history')) {
-    problems.push('禁止提交或发布 codex-history 私人会话目录')
+  if (file.split('/').some(part => ['codex-history', 'project-memory'].includes(part))) {
+    problems.push('禁止提交或发布私人会话/项目记忆目录')
     continue
   }
   if (SKIP.has(file)) continue

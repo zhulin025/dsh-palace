@@ -1,9 +1,10 @@
 import { once } from 'node:events'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import type { ProjectMemory } from './projects.ts'
 import type { LocalHistory } from './history.ts'
 import type { PalaceStore } from '../../core/store.ts'
 import { createRoutes } from '../routes.ts'
@@ -11,7 +12,7 @@ import { createRoutes } from '../routes.ts'
 const HOST = '127.0.0.1'
 const page = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memory Palace</title><div id="app"></div><script src="/palace-web.js" defer></script></html>'
 
-export async function startWeb(store: PalaceStore, port = 4196, history?: LocalHistory) {
+export async function startWeb(store: PalaceStore, port = 4196, history?: LocalHistory, projects?: ProjectMemory) {
   const routes = new Map(createRoutes(store, new Map()).map(route => [route.path, route]))
   const server = createServer(async (req, res) => {
     const host = req.headers.host, port = req.socket.localPort, origin = `http://${host}`
@@ -30,6 +31,37 @@ export async function startWeb(store: PalaceStore, port = 4196, history?: LocalH
       const { pathname } = url
       const from = req.headers.origin, site = req.headers['sec-fetch-site']
       if ((from !== undefined && from !== origin) || site === 'cross-site' || site === 'same-site') { res.writeHead(403).end(); return }
+      if (req.method === 'GET' && pathname === '/api/dsh-palace/project-cover') {
+        const file = projects?.cover(url.searchParams.get('key') ?? '')
+        if (!file || !/\.(png|jpe?g|webp|gif)$/i.test(file)) { res.writeHead(404).end(); return }
+        const type = file.split('.').pop()!.toLowerCase().replace('jpg', 'jpeg')
+        res.setHeader('content-type', `image/${type}`)
+        await pipeline(createReadStream(file), res); return
+      }
+      if (pathname === '/api/dsh-palace/projects' || pathname === '/api/dsh-palace/project-control') {
+        const json = (value: unknown, status = 200) => res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(value))
+        if (!projects) { json({ ok: false, error: '项目整理未启动' }, 404); return }
+        if (req.method === 'GET' && pathname.endsWith('/projects')) { json(projects.view()); return }
+        if (req.method === 'POST' && pathname.endsWith('/project-control')) {
+          let body = ''; for await (const chunk of req) { body += chunk; if (body.length > 8192) { json({ ok: false, error: '请求过大' }, 413); return } }
+          const input = JSON.parse(body)
+          if (input.action === 'models') await projects.refreshModels()
+          else if (input.action === 'stop') projects.cancel()
+          else {
+            if (projects.view().busy) { json({ ok: false, error: '正在整理，请等待或停止当前任务' }, 409); return }
+            if (input.action === 'import' && typeof input.path === 'string') await projects.importCollector(input.path)
+            else if (input.action === 'sync') void projects.sync()
+            else if (input.action === 'analyze' && typeof input.model === 'string') void projects.analyze(input.model)
+            else if (input.action === 'collide' && typeof input.model === 'string') void projects.collide(input.model)
+            else if (input.action === 'merge' && typeof input.from === 'string' && typeof input.to === 'string') await projects.merge(input.from, input.to)
+            else if (input.action === 'accept' && typeof input.id === 'string') await projects.decide(input.id, true)
+            else if (input.action === 'dismiss' && typeof input.id === 'string') await projects.decide(input.id, false)
+            else { json({ ok: false, error: '未知操作' }, 400); return }
+          }
+          json(projects.view()); return
+        }
+        json({ ok: false, error: '方法不支持' }, 405); return
+      }
       // 本地历史只通过同源页面读取，绝不注册成 MCP 工具。
       if (pathname.startsWith('/api/dsh-palace/history')) {
         if (!history) { res.writeHead(404).end(); return }
@@ -49,7 +81,7 @@ export async function startWeb(store: PalaceStore, port = 4196, history?: LocalH
           if (input.action === 'pause') history.pause(true)
           else if (input.action === 'resume') { history.pause(false); void history.sync() }
           else if (input.action === 'sync') void history.sync()
-          else if (input.action === 'forget' && typeof input.key === 'string') history.forget(input.key)
+          else if (input.action === 'forget' && typeof input.key === 'string') { history.forget(input.key); if (projects) await projects.sync() }
           else if (input.action === 'restore') { history.restoreExcluded(); void history.sync() }
           else { json({ ok: false, error: '未知操作' }, 400); return }
           json(history.status()); return
@@ -67,7 +99,8 @@ export async function startWeb(store: PalaceStore, port = 4196, history?: LocalH
       }
       if (req.method === 'GET' && pathname === '/palace-web.js') {
         res.setHeader('content-type', 'text/javascript; charset=utf-8')
-        await pipeline(createReadStream(new URL('./palace-web.js', import.meta.url)), res)
+        const built = new URL('./palace-web.js', import.meta.url)
+        await pipeline(createReadStream(existsSync(built) ? built : new URL('../../../lib/palace-web.js', import.meta.url)), res)
         return
       }
       const route = routes.get(pathname)

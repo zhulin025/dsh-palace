@@ -297,6 +297,28 @@ MCP 同时启动只监听 `127.0.0.1` 的 HTTP 服务，默认端口 4196，占�
 
 日志只报告通用故障，不打印历史原文。运行时没有远程模型、嵌入服务、分析统计或云端同步。此边界不约束 Codex 自身、操作系统备份、浏览器扩展及其他有本机文件权限的程序。
 
+### 6.3 项目与灵感（本机宿主层）
+
+`src/host/mcp/projects.ts` 管理 `project-memory/state.json`（schema=1，文件 0600、目录 0700）。包含 collector 本机路径、项目来源及证据选段、指纹、模型特点、碰撞候选、显式合并映射与探索游标。该目录与 `codex-history/` 都被 Git 忽略及提交/发布检查禁止。
+
+`collector.ts` 使用 TypeScript 语法树，只接受顶层 `PROJECTS` 和 `GROUP_META` 的静态字面量；拒绝函数调用、插值或表达式，不运行 HTML/JS。收集器需项目 id 唯一，保留 title/sub/desc/category/tags/group/path；image 仅接受收集器目录内现存的本机图片，HTTP URL 不请求。文件与历史日志始终只读。
+
+历史索引新增可选 `workspace` 与 `repository`（仓库 URL 的 hash）。缺少新元数据的旧摘录重新扫描一次。仓库相同的会话归为同项目，无仓库时用完整工作目录；通用根目录和可视化临时工作区按会话暂分。只有文件/独占目录精确匹配时自动合并收集器来源；同名不自动合并。用户可以明确合并两个项目，映射持久化。
+
+项目和分类通过通用 Core 数据落为 note/group：cell 的 `managedKey` 标识托管来源；摘录 card 的 `projectEvidence: true`、特点 inspiration 的 `projectProfile: true` 标识可重建内容。id 由来源 hash 确定，冲突拒绝覆盖。同步保留非托管手写内容；移除源后清理托管摘录，空托管格子移除，手写内容保留。会话处理逻辑仍不进入 Core。此时宫殿内存在私人项目摘录，必须继续保持本机隐私 MCP 入口，不应转交旧的完整数据工具或 Harness 背景注入。
+
+特点结构为 summary/category/features，feature 必须带 `{id,quote}` 证据；引用 id 必须来自当前资料，quote 必须是对应原文的连续子串。代码校验形式，本地模型判断语义。模型仅接收有界的用户/收集器选段，AI 最终答复不作为特点证据。指纹变化会使旧特点失效。
+
+候选包含 from/to/title/idea/firstStep/risk、双方 evidence、双方指纹、candidate/accepted/dismissed 状态。生成不会连线；用户明确 accept 后才使用 `Memory.addLink`，两端各带实际 card id，why 截取证据原话不超过 40 字。失效指纹不能接受。已搁置配对不自动重复建议；探索按游标分轮，每轮最多 12 个主项目、每主项目最多 20 个候选，不声称全量配对。
+
+`local-model.ts` 只用 Node HTTP 请求固定环回地址 127.0.0.1:11434 的 tags/show/generate；无通用 URL、代理、重定向、云模型或模型下载入口。云模型引用拒绝。项目任务有取消、进度和本机进程锁，已完成的分析逐项保存。
+
+| 路径（`/api/dsh-palace/` 下） | 方法 | 行为 |
+|---|---|---|
+| `projects` | GET | 本地项目档案、来源、候选和任务状态，不注册成 MCP 工具 |
+| `project-cover` | GET | key 指定的已登记本机图片，不接受任意路径/远程 URL |
+| `project-control` | POST | action: import(path)、sync、models、analyze(model)、collide(model)、stop、merge(from,to)、accept(id)、dismiss(id)；运行中拒绝冲突修改 |
+
 ## 7. 宫殿里的 AI 对话
 
 全屏宫殿右侧的「与宫殿对话」、打开书 / 笔记后的「与书对话」，嵌入的是 Harness **原生对话界面**，背后是真实的 Harness 会话（用户配好的模型、上面的工具、左侧会话列表里能接着聊）。

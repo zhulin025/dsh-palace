@@ -115,12 +115,13 @@ type Gesture =
  */
 export interface PalaceProps {
   onHelp?: () => void
+  initialItemId?: string
   start?: (size: { w: number; h: number }) => { col: number; row: number; scale: number }
   footer?: ReactNode
   sampleTitlePages?: boolean
 }
 
-export function Palace({ start, footer, sampleTitlePages, onHelp }: PalaceProps = {}) {
+export function Palace({ start, footer, sampleTitlePages, onHelp, initialItemId }: PalaceProps = {}) {
   const { palace, summaries, error } = usePalace()
   const rootRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>({ w: 0, h: 0 })
@@ -146,6 +147,10 @@ export function Palace({ start, footer, sampleTitlePages, onHelp }: PalaceProps 
   /** 刚松手、还在保存的格子：先停在放下的位置，等数据刷新回来再按正式坐标画（不在原位闪一下）。 */
   const [settling, setSettling] = useState<{ id: string; col: number; row: number }>()
   const [selected, setSelected] = useState<string>()
+  const initialOpened = useRef(false)
+  useEffect(() => {
+    if (!initialOpened.current && initialItemId && palace?.cells.some(c => c.id === initialItemId)) { initialOpened.current = true; setSelected(initialItemId) }
+  }, [initialItemId, palace])
   // 阅览室到位后才显示内容（原型 body.settled）；关上时先收起浮层再缩回（原型 room-exit-*）
   const [settled, setSettled] = useState(false)
   const [exiting, setExiting] = useState(false)

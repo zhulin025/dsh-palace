@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, appendFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { parseCollector } from '../src/host/mcp/collector.ts'
+import { LocalHistory } from '../src/host/mcp/history.ts'
+import { ProjectMemory, validateProfile } from '../src/host/mcp/projects.ts'
+import { PalaceStore } from '../src/core/store.ts'
+import { Memory } from '../src/core/memory.ts'
+import { addCard } from '../src/core/ops.ts'
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'palace-projects-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const home = join(dir, 'codex'), data = join(dir, 'data'), file = join(dir, 'collector.html')
+  mkdirSync(join(home, 'sessions'), { recursive: true })
+  const collector = [{ id: 'a', title: '纸上花园', desc: '用户可以把阅读记录画成花园。', group: '阅读', path: 'garden/index.html', tags: ['可视化'] }, { id: 'b', title: '声音记事', desc: '用声音记录散步时的发现。', group: '声音', path: 'sound/index.html', tags: ['记录'] }]
+  writeFileSync(file, `<script>const PROJECTS = ${JSON.stringify(collector)}; const GROUP_META = [{name:'阅读'},{name:'声音'}]; throw new Error('never execute');</script>`)
+  const session = (name, workspace, text, repository) => {
+    const path = join(home, 'sessions', name + '.jsonl')
+    writeFileSync(path, [ { type: 'session_meta', payload: { id: name, cwd: workspace, git: repository ? { repository_url: repository } : {} } }, { type: 'response_item', timestamp: '2026-11-01', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } } ].map(r => JSON.stringify(r)+'\n').join(''))
+    return path
+  }
+  const history = new LocalHistory(home, data), store = new PalaceStore(data)
+  const driver = { list: async () => ['fixture-local'], generate: async (_model, task, input) => {
+    if (input.candidates) return { key: input.candidates[0].key }
+    if (input.projects) {
+      const [a,b] = input.projects
+      return { title: '把声音种成花园', idea: '用声音记录驱动阅读花园中的新植物。', firstStep: '先用一条虚构记录做演示。', risk: '需要验证声音与视觉转换。', evidence: [a,b].map(p=>({project:p.key,id:p.evidence[0].id,quote:p.evidence[0].text.slice(0,12)})) }
+    }
+    return { summary: '保留日常记录并展示', category: '记录体验', features: [{ text: '希望用新的形式记录日常', evidence: [{id:input.evidence[0].id,quote:input.evidence[0].text.slice(0,12)}] }] }
+  }
+  }
+  const projects = new ProjectMemory(store, history, driver)
+  return { dir, file, history, store, session, projects, data, driver }
+}
+
+test('静态导入不执行脚本，保留分组，每项目一格；重复同步不重建或清除手写卡片', async t => {
+  const { file, store, projects } = setup(t)
+  const before = readFileSync(file, 'utf8')
+  assert.equal(parseCollector(file).projects.length, 2)
+  await projects.importCollector(file)
+  assert.equal(projects.view().error, '')
+  assert.equal(projects.view().projects.length, 2)
+  assert.equal(store.getPalace().cells.filter(c=>c.kind==='note').length, 2)
+  assert.equal(store.getPalace().cells.filter(c=>c.kind==='group').length, 2)
+  const a=projects.view().projects[0]
+  await addCard(store,{id:a.cellId,type:'thought',note:'手写内容'})
+  const ids=store.getItem(a.cellId).cards.map(k=>k.id)
+  await projects.sync()
+  assert.deepEqual(store.getItem(a.cellId).cards.map(k=>k.id),ids)
+  assert.equal(readFileSync(file,'utf8'),before)
+  writeFileSync(file, '<script>const PROJECTS = fetch("https://example.com");</script>')
+  assert.throws(()=>parseCollector(file), /可执行表达式/)
+})
+
+test('同仓库不同会话合成一格，同名但不同路径不混合', async t => {
+  const {session,projects,store}=setup(t)
+  session('one','/example/a','希望导出图表。','https://example.com/repo.git')
+  session('two','/example/worktree/a','希望本机保存。','https://example.com/repo.git')
+  session('three','/other/b','希望整理音乐。')
+  session('four','/different/b','希望整理图片。')
+  await projects.sync()
+  assert.equal(projects.view().projects.length,3)
+  assert.equal(projects.view().projects.find(p=>p.title==='a').sources.length,2)
+  assert.equal(store.getPalace().cells.filter(c=>c.kind==='note').length,3)
+})
+
+test('本地特点必须有真实引用，碰撞在用户认可前不连线；接受后两端证据有效', async t => {
+  const {file,projects,store}=setup(t)
+  await projects.importCollector(file); await projects.analyze('fixture-local')
+  assert.equal(projects.view().error,'')
+  assert.ok(projects.view().projects.every(p=>p.profile))
+  const a=projects.view().projects[0]
+  assert.throws(()=>validateProfile({summary:'说明',category:'分类',features:[{text:'想法',evidence:[{id:a.evidence[0].id,quote:'杜撰原话'}]}]},a,'fixture-local'),/原文不符/)
+  await projects.collide('fixture-local')
+  assert.equal(projects.view().error,'')
+  const candidate=projects.view().collisions[0]
+  assert.ok(candidate)
+  assert.equal(new Memory(store).arcs().length,0)
+  await projects.decide(candidate.id,true)
+  assert.equal(projects.view().collisions[0].status,'accepted')
+  assert.equal(new Memory(store).arcs().length,1)
+  assert.ok(candidate.evidence[0].quote.startsWith(new Memory(store).arcs()[0].why))
+})
+
+test('来源更新使旧建议失效；排除会话后从项目格子撤下托管摘录', async t => {
+  const {session,projects,history,store,file}=setup(t)
+  const path=session('session','/example/session','我想把记录放在本机。')
+  await projects.importCollector(file); await projects.analyze('fixture-local'); await projects.collide('fixture-local')
+  const p=projects.view().projects.find(p=>p.title==='session')
+  assert.ok(p)
+  const key=history.projectSources()[0].key
+  history.forget(key); await projects.sync()
+  assert.ok(!projects.view().projects.some(x=>x.key===p.key))
+  assert.equal(store.getItem(p.cellId).cards.length,0)
+  assert.equal(readFileSync(path,'utf8').includes('我想把记录放在本机'),true)
+})
+
+test('用户明确合并后只留一个格子，重扫仍合并且保留手写内容', async t => {
+  const {file,projects,store}=setup(t)
+  await projects.importCollector(file)
+  const [a,b]=projects.view().projects
+  await addCard(store,{id:a.cellId,type:'thought',note:'需要保留的手写备注'})
+  await projects.merge(a.key,b.key)
+  assert.equal(projects.view().error,'')
+  assert.equal(projects.view().projects.length,1)
+  assert.equal(store.getPalace().cells.filter(c=>c.kind==='note').length,1)
+  assert.ok(store.getItem(b.cellId).cards.some(k=>k.note==='需要保留的手写备注'))
+  await projects.sync()
+  assert.equal(projects.view().projects.length,1)
+  assert.equal(projects.view().projects[0].evidence.length,2)
+})

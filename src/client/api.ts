@@ -84,3 +84,11 @@ export async function historyDetail(key: string): Promise<import('../shared/hist
 export async function historyControl(action: 'sync' | 'pause' | 'resume' | 'forget' | 'restore', key?: string): Promise<import('../shared/history.ts').HistoryStatus> {
   return post('history-control', { action, key })
 }
+
+
+export async function projectView(): Promise<import('../shared/projects.ts').ProjectView> {
+  return readJson(await fetch(apiUrl('projects'), { cache: 'no-store' }))
+}
+export async function projectControl(action: string, args: Record<string, string> = {}): Promise<import('../shared/projects.ts').ProjectView> {
+  return post('project-control', { action, ...args })
+}
